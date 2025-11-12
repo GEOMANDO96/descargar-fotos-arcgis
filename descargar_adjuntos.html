@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Descargar todas las fotos de Survey123</title>
+
+<!-- Librerías para crear ZIP y descargar -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+<style>
+  body { 
+    font-family: 'Segoe UI', Arial, sans-serif; 
+    background-color: #f7f9fb; 
+    color: #333; 
+    margin: 40px; 
+    text-align: center;
+  }
+  h2 { color: #0078d4; }
+  button {
+    padding: 12px 20px;
+    background-color: #0078d4;
+    border: none;
+    color: white;
+    font-size: 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-top: 10px;
+  }
+  button:hover { background-color: #005a9e; }
+  #status { margin-top: 25px; font-size: 15px; color: #444; }
+</style>
+</head>
+
+<body>
+  <h2>📸 Descargar todas las fotos adjuntas (Survey123)</h2>
+  <p>Haz clic en el botón para generar un archivo ZIP con todas las fotografías adjuntas de tu capa.</p>
+  <button onclick="descargarAdjuntos()">Descargar todas las fotos</button>
+  <div id="status"></div>
+
+<script>
+const layerUrl = "https://services1.arcgis.com/YJKSAoNBek1ume3A/arcgis/rest/services/survey123_8cc39854f57341e997c1b1807d2bf8f4/FeatureServer/0";
+
+async function descargarAdjuntos() {
+  const status = document.getElementById("status");
+  status.innerHTML = "⏳ Consultando registros en la capa...";
+
+  try {
+    // Obtener todos los OBJECTIDs de la capa
+    const oidResp = await fetch(`${layerUrl}/query?where=1%3D1&returnIdsOnly=true&f=json`);
+    const oidData = await oidResp.json();
+    const oids = oidData.objectIds || [];
+
+    if (oids.length === 0) {
+      status.innerHTML = "❌ No se encontraron registros en la capa.";
+      return;
+    }
+
+    status.innerHTML = `📍 Se encontraron ${oids.length} registros. Buscando fotos...`;
+
+    const zip = new JSZip();
+    let totalAdjuntos = 0;
+
+    for (let i = 0; i < oids.length; i++) {
+      const oid = oids[i];
+      const attachResp = await fetch(`${layerUrl}/${oid}/attachments?f=json`);
+      const attachData = await attachResp.json();
+      const attachments = attachData.attachmentInfos || [];
+
+      for (const att of attachments) {
+        const fileUrl = `${layerUrl}/${oid}/attachments/${att.id}`;
+        const blobResp = await fetch(fileUrl);
+        const blob = await blobResp.blob();
+        const nombreArchivo = `${oid}_${att.name}`;
+        zip.file(nombreArchivo, blob);
+        totalAdjuntos++;
+        status.innerHTML = `📦 Agregando foto ${totalAdjuntos}: ${nombreArchivo}`;
+      }
+    }
+
+    if (totalAdjuntos === 0) {
+      status.innerHTML = "⚠️ No se encontraron fotos adjuntas.";
+      return;
+    }
+
+    status.innerHTML = "📁 Creando archivo ZIP, por favor espera...";
+    const contenido = await zip.generateAsync({ type: "blob" });
+    saveAs(contenido, "Fotos_Survey123.zip");
+    status.innerHTML = `✅ Descarga completa (${totalAdjuntos} fotos incluidas).`;
+
+  } catch (err) {
+    console.error(err);
+    status.innerHTML = "❌ Error al descargar las fotos. Revisa la consola.";
+  }
+}
+</script>
+</body>
+</html>
